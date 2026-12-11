@@ -40,67 +40,37 @@ def scene_requirements(frames, character_name, finished):
     }
 
 
-def check_task(chapter, result):
-    frames = result['frames']
-    choices = result.get('choices', [])
-    branches = [choice['frames'] for choice in choices]
-
-    def distinct(values, samples=()):
-        return (
-            len(values) == 2
-            and all(own_text(value, samples) for value in values)
-            and normalized(values[0]) != normalized(values[1])
-        )
-
-    if chapter == 1:
-        return result['lesson_requirements']['1.1']
-    if chapter == 2:
-        return {
-            'choices': distinct([choice['text'] for choice in choices], ('Остаться дома', 'Выйти на улицу')),
-            'replies': distinct(
-                [branch[0]['text'] for branch in branches], ('Мы остались дома.', 'Мы вышли на улицу.'),
-            ),
-        }
-    if chapter == 3:
-        return {
-            'variable': bool(result['variable']) and result['assignments'],
-            'condition': result['has_condition'],
-            'outcomes': distinct(
-                [branch[1]['text'] for branch in branches if len(branch) >= 2],
-                ('За окном пошёл дождь.', 'Мы успели укрыться от дождя.'),
-            ),
-        }
-    introduction = []
-    for frame in frames:
-        if frame['speaker']:
-            break
-        if not frame.get('opening'):
-            introduction.append(frame['text'])
-    return {'narration': bool(introduction) and all(
-        own_text(text, ('Прошла ночь.',)) for text in introduction
-    )}
-
-
 def check_lessons(chapter, result):
-    frames = result['frames']
-    task = result['task']
     if chapter == 1:
         return {lesson: all(requirements.values()) for lesson, requirements in result['lesson_requirements'].items()}
-    if chapter == 2:
-        return {'2.1': all(task.values())}
-    if chapter == 3:
-        branches = [choice['frames'] for choice in result['choices']]
-        return {
-            '3.1': all(task.values()),
-            '3.2': result['used_coins'],
-            '3.3': all(len(branch) >= 3
-                       and own_text(branch[-1]['text'], ('На улице стемнело.',))
-                       and normalized(branch[-1]['text']) != normalized(branch[-2]['text'])
-                       for branch in branches) and task['outcomes'],
-        }
+
+    choices = result.get('choices', ())
+    if len(choices) != 2:
+        return {}
+    first, second = choices
+    different_options = normalized(first['text']) != normalized(second['text'])
+    left, right = result['path_frames']
+    left_conditions, right_conditions = result['path_conditions']
+
+    def scene_key(frame):
+        return frame['background'], normalized(frame['text'])
+
+    condition = any(
+        flag != other_flag and [scene_key(frame) for frame in left[index:]] !=
+        [scene_key(frame) for frame in right[other_index:]]
+        for number, (flag, index) in left_conditions.items()
+        if number in right_conditions
+        for other_flag, other_index in (right_conditions[number],)
+    )
+    distinct_endings = (
+        len(set(result['path_labels'])) == 2
+        and all(label != 'start' for label in result['path_labels'])
+        and scene_key(left[-1]) != scene_key(right[-1])
+    )
     return {
-        '4.1': task['narration'],
-        '4.2': any(frame.get('sound') for frame in frames),
-        '4.3': result['opening'] and own_text(frames[0]['text'], ('Тайна старого дома',)),
-        '4.4': task['narration'] and all(len(choice['frames']) >= 2 for choice in result['choices']),
+        '2.1': different_options and normalized(first['frames'][0]['text']) != normalized(second['frames'][0]['text']),
+        '3.1': different_options and condition,
+        '3.2': different_options and condition and result['used_value'],
+        '3.3': different_options and condition and distinct_endings,
+        '4.1': different_options and condition and distinct_endings,
     }

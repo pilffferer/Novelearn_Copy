@@ -3,14 +3,14 @@
 <html lang="ru">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
     <title>{% if landing %}NoveLearn | Создай свою новеллу{% else %}Студия | NoveLearn{% endif %}</title>
     <link rel="icon" href="{% static 'images/icon.png' %}">
     <link rel="stylesheet" href="{% static 'codemirror/lib/codemirror.css' %}">
-    <link rel="stylesheet" href="{% static 'css/studio.css' %}?v=figma-v2">
+    <link rel="stylesheet" href="{% static 'css/studio.css' %}?v=course-review">
 </head>
-<body class="{% if landing %}studio-home{% else %}studio-page{% endif %}" data-open-chapters="{{ open_chapters }}"{% if account_id %} data-account-id="{{ account_id }}"{% endif %}>
-{% if account_drafts %}{{ account_drafts|json_script:"account-drafts" }}{% endif %}
+<body class="{% if landing %}studio-home{% else %}studio-page{% endif %}" data-open-chapters="{{ open_chapters }}"{% if request.user.is_authenticated %} data-account-id="{{ request.user.pk }}"{% endif %}>
+{% if account_snapshot %}{{ account_snapshot|json_script:"account-snapshot" }}{% endif %}
 <div class="studio-shell">
     {% if landing %}
     <header class="studio-nav">
@@ -25,22 +25,31 @@
             <a href="{% url 'course_main' %}">Обучение</a>
             <a href="{% url 'articles' %}">Статьи</a>
             <a href="{% url 'news' %}">Новости</a>
-            {% if request.user.is_authenticated %}
-                <a class="secondary nav-account" href="{% url 'profile_main' %}">Личный кабинет</a>
-            {% else %}
-                <a class="secondary nav-account" href="{% url 'login' %}">Войти</a>
-            {% endif %}
+            {% include 'include/nav_account.html' %}
         </nav>
     </header>
     {% else %}
     {% include 'include/studio_nav.html' with active_page='chapters' %}
     {% endif %}
+    <header class="mobile-studio-header">
+        <a href="{% url 'index' %}" class="brand"><img src="{% static 'logo.PNG' %}" alt="NoveLearn"></a>
+        <details>
+            <summary>Меню</summary>
+            <nav aria-label="Меню">
+                <a href="{% url 'catalog' %}">Каталог</a>
+                <a href="{% url 'course_main' %}">Обучение</a>
+                <a href="{% url 'articles' %}">Статьи</a>
+                <a href="{% url 'news' %}">Новости</a>
+            </nav>
+        </details>
+    </header>
     <main>
         {% if landing %}
         <section class="home-intro" id="how-it-works">
             <p class="eyebrow">Своя история начинается здесь</p>
-            <h1>Напиши первую сцену.<br>Без установки.</h1>
-            <p>Фон, персонаж и реплика. Превью сразу в браузере.<br>Отдельный движок ставить не нужно.</p>
+            <h1>Напиши первую сцену<span class="home-desktop-note">.<br>Без установки.</span></h1>
+            <p class="home-desktop-note">Фон, персонаж и реплика. Превью сразу в браузере.<br>Отдельный движок ставить не нужно.</p>
+            <p class="home-mobile-description">Добавь фон, персонажа и реплику. Посмотри сцену сразу в браузере.</p>
             <a id="back-to-studio" href="{% url 'studio' %}" hidden>Главы</a>
         </section>
         {% else %}
@@ -58,9 +67,20 @@
             </div>
         </section>
         {% endif %}
-        <div id="chapter-work"{% if not landing %} hidden{% endif %} data-check-url="{% url 'studio_check' %}" data-save-url="{% url 'studio_save' %}" data-sound-url="{% static 'studio-knock.wav' %}">
+        {% if landing %}<button type="button" class="secondary mobile-demo-toggle" id="demo-toggle" aria-expanded="false" aria-controls="code-panel">Изменить демо</button>{% endif %}
+        {% if request.user.is_authenticated and not landing %}
+        <section id="account-sync" class="studio-notice" tabindex="-1" hidden>
+            <p id="account-sync-message" role="status"></p>
+            <div class="chapter-actions">
+                <button type="button" class="secondary" id="keep-browser" hidden>Оставить мои правки</button>
+                <button type="button" class="secondary" id="use-account" hidden>Взять из аккаунта</button>
+                <a class="text-button" id="download-account-backup" href="#" download="Черновик NoveLearn.json" hidden>Скачать копию правок</a>
+            </div>
+        </section>
+        {% endif %}
+        <div id="chapter-work"{% if not landing %} hidden{% endif %} data-check-url="{% url 'studio_check' %}" data-save-url="{% url 'studio_save' %}">
         <div class="mobile-tabs" role="tablist" aria-label="Панели студии">
-            <button role="tab" id="tab-code" aria-selected="true" aria-controls="code-panel" data-tab="code">Код</button><button role="tab" id="tab-preview" aria-selected="false" aria-controls="preview-panel" data-tab="preview" tabindex="-1">Превью</button><button role="tab" id="tab-errors" aria-selected="false" aria-controls="feedback-panel" data-tab="errors" tabindex="-1">Ошибки</button>
+            <button role="tab" id="tab-code" aria-selected="true" aria-controls="code-panel" data-tab="code">Код</button><button role="tab" id="tab-preview" aria-selected="false" aria-controls="preview-panel" data-tab="preview" tabindex="-1">Превью</button><button role="tab" id="tab-errors" aria-selected="false" aria-controls="diagnostics-panel" data-tab="errors" tabindex="-1">Ошибки</button>
         </div>
         <div class="workspace" data-active="code">
             <aside class="lesson">
@@ -68,21 +88,15 @@
                 {% for group in course %}{% for lesson in group.lessons %}
                 <section data-lesson-guide="{{ lesson.id }}" hidden aria-label="Что сделать">
                     <h2>Что сделать</h2>
-                    {% if lesson.id == '1.1' %}
-                    <ul class="lesson-instructions">
-                        <li>Задай имя персонажу</li>
-                        <li>Напиши одну реплику</li>
-                        <li>Закончи сцену командой return</li>
+                    <ul class="lesson-instructions" data-practice="{{ lesson.id }}" data-practice-text="{{ lesson.practice }}">
+                        {% for instruction in lesson.instructions %}<li>{{ instruction }}</li>{% endfor %}
                     </ul>
-                    <code class="lesson-snippet">define cat = Character("Кот")</code>
-                    {% else %}
-                    <p data-practice="{{ lesson.id }}">{{ lesson.practice }}</p>
-                    {% endif %}
+                    {% if lesson.snippet %}<code class="lesson-snippet">{{ lesson.snippet }}</code>{% endif %}
                     <details class="lesson-example">
                         <summary>Разбор примера</summary>
-                        <p>{{ lesson.theory }}</p>
-                        <pre><code>{{ lesson.code }}</code></pre>
                         <p>{{ lesson.hint }}</p>
+                        {% if lesson.example %}<pre><code>{{ lesson.example }}</code></pre>{% endif %}
+                        <p><a class="text-button" href="{% url 'studio_topic' lesson.topic %}">Весь разбор темы</a></p>
                     </details>
                 </section>
                 {% endfor %}{% endfor %}
@@ -112,8 +126,18 @@
                     <button id="run" class="secondary" disabled>Запустить превью</button>
                     {% if landing %}<span class="home-action-note muted">Можно начать без регистрации</span>{% endif %}
                 </div>
-                <p class="muted autosave" id="autosave"></p>
-                <div id="feedback-panel" class="feedback" aria-live="polite" hidden><h2 id="feedback-title"></h2><p id="feedback-text"></p><div class="feedback-links"><button id="error-line" class="text-button" hidden>К строке</button>{% if not landing %}<a class="text-button" id="error-help" href="{% url 'studio_commands' %}" hidden>Открыть в разборе</a>{% endif %}</div></div>
+                <p class="audio-notice" id="audio-notice" role="status" hidden>В превью звук не воспроизводится.</p>
+                <p class="muted autosave" id="autosave" role="status"></p>
+                <div id="feedback-panel" class="feedback" aria-live="polite" hidden><h2 id="feedback-title"></h2><p id="feedback-text"></p><div class="feedback-links"><button id="error-line" class="text-button" hidden>К строке</button>{% if not landing %}<button type="button" class="text-button" id="all-errors" hidden>Все ошибки</button><a class="text-button" id="error-help" href="{% url 'studio_commands' %}" hidden>Открыть в разборе</a>{% endif %}</div></div>
+                {% if not landing %}
+                <section class="diagnostics" id="diagnostics-panel" aria-labelledby="diagnostics-title">
+                    <h2 id="diagnostics-title" tabindex="-1">Ошибки</h2>
+                    <p id="diagnostics-note" hidden></p>
+                    <p id="diagnostics-empty">Здесь появятся ошибки проверки.</p>
+                    <ol id="diagnostics-list"></ol>
+                </section>
+                <div id="diagnostics-toast" class="diagnostics-toast" role="status" hidden></div>
+                {% endif %}
             </section>
             <div class="preview-column">
             <section class="preview-panel" id="preview-panel" aria-label="Превью сцены">
@@ -121,15 +145,18 @@
                 <div class="stage" id="stage" data-room="{% static 'photo_2026-05-10_20-26-02.jpg' %}" data-street="{% static 'bg.jpg' %}">
                     <div class="scene-art" id="scene-art" aria-hidden="true"></div>
                     {% if not landing %}
-                    <div class="empty-dialog" id="preview-placeholder" aria-hidden="true">
-                        <strong>Кот</strong><div></div>
+                    <div class="preview-placeholder" id="preview-placeholder">
+                        <h3>Превью появится здесь</h3>
+                        <p class="muted">Проверь код и запусти превью.</p>
                     </div>
                     {% endif %}
                     <div class="dialog" id="dialog" hidden><strong id="speaker"></strong><p id="line"></p><div id="choices"></div><button id="next" class="text-button">Дальше →</button></div>
                 </div>
+                <p class="audio-notice" id="preview-audio-notice" hidden>В превью звук не воспроизводится.</p>
                 <p class="muted" id="preview-status">{% if landing %}Пример в браузере{% else %}Превью не запущено{% endif %}</p>
             </section>
             {% if not landing %}
+                <button type="button" class="secondary mobile-back-to-code">Вернуться к коду</button>
                 <section class="chapter-status" aria-labelledby="chapter-status-title" hidden>
                     <h3 id="chapter-status-title">Прогресс задания</h3>
                     <ul id="chapter-checklist">
@@ -156,6 +183,7 @@
         </div>
         </div>
         {% if landing %}
+        <a class="primary mobile-home-start" href="{% url 'studio' %}">К главам</a>
         <section class="resume-project" aria-label="Проект новеллы">
             <div><p class="eyebrow">Моя новелла</p><h2 id="resume-title">Продолжите в главе → Сцена</h2></div>
             <a id="resume-project" class="primary" href="{% url 'studio' %}?chapter=1">Начать новеллу</a>
@@ -167,6 +195,10 @@
             {% if landing %}
                 <ol id="chapter-list" class="chapter-list"></ol>
             {% else %}
+                <section id="theory-locked" class="studio-notice" hidden>
+                    <p id="theory-locked-message" role="status"></p>
+                    <a class="primary" id="theory-continue">Продолжить задание</a>
+                </section>
                 <p class="muted course-intro">Каждая глава меняет одну и ту же новеллу. Задание засчитывается, когда действие получилось в превью.</p>
                 {% for group in course %}
                 <section class="course-group" aria-labelledby="course-title-{{ group.number }}">
@@ -186,6 +218,12 @@
             {% endif %}
         </section>
     </main>
+    <nav class="mobile-studio-nav" aria-label="Навигация">
+        <a href="{% url 'index' %}"{% if landing %} aria-current="page"{% endif %}>Главная</a>
+        <a href="{% url 'studio' %}"{% if not landing %} aria-current="location"{% endif %}>Главы</a>
+        <a href="{% url 'studio_commands' %}">Разбор</a>
+        <a href="{% url 'profile_main' %}">Кабинет</a>
+    </nav>
     {% if landing %}
     <footer class="studio-home-footer">
         <a href="{% url 'index' %}" class="brand"><img src="{% static 'logo.PNG' %}" alt="NoveLearn"></a>
@@ -204,5 +242,5 @@
     </form>
 </dialog>
 <script src="{% static 'codemirror/lib/codemirror.js' %}"></script>
-<script src="{% static 'js/studio.js' %}?v=figma-v2" defer></script>
+<script src="{% static 'js/studio.js' %}?v=course-resume" defer></script>
 </body></html>

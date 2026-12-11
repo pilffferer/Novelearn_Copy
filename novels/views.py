@@ -2,10 +2,12 @@ import json
 
 from django.conf.global_settings import DEFAULT_FROM_EMAIL
 from django.contrib.auth import authenticate, login
+from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse
 from django.shortcuts import render, redirect
 from django.utils.http import url_has_allowed_host_and_scheme
-from .studio import saved_studio_project
+from django.views.decorators.cache import never_cache
+from .studio import saved_studio_project, studio_snapshot
 from django.views.generic import ListView, DetailView
 from django.views.generic.base import View, TemplateView
 from pip._vendor import requests
@@ -281,12 +283,14 @@ def course_main_view(request):
     return render(request, 'course/course.html')
 
 
+@never_cache
+@login_required(login_url='login')
 def profile_main_view(request):
-    if not request.user.is_authenticated:
-        return redirect('login')
     _, params, user = services.auth_services.change_profile(request)
     request.user = user
-    params['has_saved_novel'] = saved_studio_project(user) is not None
+    project = saved_studio_project(user)
+    params['has_saved_novel'] = project is not None
+    params['account_snapshot'] = studio_snapshot(project)
     if 'subscribe_value' not in params:
         params['subscribe_value'] = models.UserSubscription.objects.filter(user=user).values_list(
             'is_subscribed', flat=True

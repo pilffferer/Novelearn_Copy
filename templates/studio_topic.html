@@ -1,0 +1,14 @@
+{% extends 'studio_commands.html' %}
+{% block title %}{{ title }} | NoveLearn{% endblock %}
+{% block commands %}
+<main class="commands-page">
+    <article class="command-topic">
+        <a class="text-button" href="{% url 'studio_commands' %}">Все темы</a>
+        <h1>{{ number }}. {{ title }}</h1>
+        {% for text, is_code in blocks %}
+        {% if is_code %}<pre><code>{{ text }}</code></pre>{% else %}<p>{{ text }}</p>{% endif %}
+        {% endfor %}
+        <a class="primary" href="{% url 'studio' %}?chapter={{ chapter }}{% if lesson %}&amp;lesson={{ lesson }}{% endif %}&amp;from=theory">Вернуться в студию</a>
+    </article>
+</main>
+{% endblock %}

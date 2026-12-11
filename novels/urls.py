@@ -10,6 +10,7 @@ urlpatterns = [
     path('studio/', studio.studio, name='studio'),
     path('studio/check/', studio.check_scene, name='studio_check'),
     path('studio/commands/', studio.studio_commands, name='studio_commands'),
+    path('studio/commands/<int:number>/', studio.studio_topic, name='studio_topic'),
     path('studio/save/', studio.save_studio_project, name='studio_save'),
     path('catalog/', views.NovelView.as_view(), name="catalog"),
     path('articles/', views.ArticleView.as_view(), name="articles"),

@@ -1,0 +1,9 @@
+{% load static %}
+<a class="secondary nav-account{% if request.user.is_authenticated %} nav-avatar{% endif %}"
+   href="{% url 'profile_main' %}"{% if active_page == 'profile' %} aria-current="page"{% endif %}{% if request.user.is_authenticated %} aria-label="Кабинет" title="Кабинет"{% endif %}>
+    {% if request.user.is_authenticated %}
+    <img src="{% static 'cat-login.jpg' %}" alt="" width="44" height="44">
+    {% else %}
+    Кабинет
+    {% endif %}
+</a>

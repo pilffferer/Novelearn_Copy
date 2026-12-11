@@ -6,9 +6,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Кабинет | NoveLearn</title>
     <link rel="icon" href="{% static 'images/icon.png' %}">
-    <link rel="stylesheet" href="{% static 'css/studio.css' %}?v=figma-v2">
+    <link rel="stylesheet" href="{% static 'css/studio.css' %}?v=responsive-layout">
 </head>
-<body class="studio-page">
+<body class="studio-page" data-account-id="{{ request.user.pk }}">
+{{ account_snapshot|json_script:"account-snapshot" }}
 <div class="studio-shell">
     {% include 'include/studio_nav.html' with active_page='profile' hide_studio_tag=True %}
     <main class="account-page">
@@ -34,8 +35,9 @@
                 </div>
                 <div id="profile-project-existing"{% if not has_saved_novel %} hidden{% endif %}>
                     <h2>Моя новелла</h2>
-                    <p>Откройте главу, на которой остановились.</p>
-                    <a class="secondary account-project-link" id="profile-resume" href="{% url 'studio' %}?chapter=1{% if has_saved_novel %}&amp;project=account{% endif %}" data-device-url="{% url 'studio' %}?chapter=1">Продолжить новеллу</a>
+                    <p id="profile-course-progress" hidden></p>
+                    <p class="muted" id="profile-save-status" hidden></p>
+                    <a class="secondary account-project-link" id="profile-resume" href="{% url 'studio' %}?chapter=1">Продолжить новеллу</a>
                 </div>
             </section>
             <section class="account-settings" aria-label="Настройки кабинета">
@@ -95,6 +97,6 @@
         <button class="primary" type="submit">Сохранить пароль</button>
     </form>
 </dialog>
-<script src="{% static 'js/studio.js' %}?v=figma-v2" defer></script>
+<script src="{% static 'js/studio.js' %}?v=course-resume" defer></script>
 </body>
 </html>
